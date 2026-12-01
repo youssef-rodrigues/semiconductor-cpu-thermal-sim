@@ -42,6 +42,7 @@ CONFIG = {
     # --- Geometria Parametrizada do Corte Planar Vertical [µm] ---
     "dx_um": 0.5,                  # Resolução espacial Δx = Δy [µm]
     "emitter_depth_um": 20.0,      # Profundidade do transistor no eixo Z [µm]
+    "ref_emitter_area_um2": 280.0, # Área base de referência (14 µm × 20 µm)
 
     # Larguras horizontais (da esquerda para a direita) [µm]
     "isolation_width_um": 12.0,    # Parede de isolação p+ em cada lado [µm]
@@ -154,10 +155,11 @@ class NPNTransistor:
     """
     def __init__(self, name, cfg):
         self.name = name
-        self.Is_300 = cfg["Is_300_A"]
+        area_scale = (cfg["emitter_width_um"] * cfg["emitter_depth_um"]) / cfg["ref_emitter_area_um2"]
+        self.Is_300 = cfg["Is_300_A"] * area_scale
         self.beta_300 = cfg["beta_300"]
         self.V_early = cfg["V_early_V"]
-        self.R_e = cfg["R_e_ohm"]
+        self.R_e = cfg["R_e_ohm"] / area_scale
         self.Nd_epi = cfg["Nd_epi_cm3"]
         self.Na_base = cfg["Na_base_cm3"]
 
@@ -275,8 +277,8 @@ def place_bjt_on_wafer(region, mat_id, mask_eb, mask_bc, cfg, x_offset_um=0.0):
     y_sub      = cfg["sub_height_um"]
     y_bur_top  = y_sub + cfg["buried_thickness_um"]
     y_si_top   = y_bur_top + cfg["epi_thickness_um"]
-    y_base_bot = max(y_bur_top + 1.0, y_si_top - cfg["base_depth_um"])
-    y_emit_bot = max(y_base_bot + 1.0, y_si_top - cfg["emitter_depth_y_um"])
+    y_base_bot = max(y_bur_top + dx_um, y_si_top - cfg["base_depth_um"])
+    y_emit_bot = max(y_base_bot + dx_um, y_si_top - cfg["emitter_depth_y_um"])
 
     # 1. Isolação p+ nas duas laterais (vai até o substrato p)
     region[um_x(0.0):um_x(x_isl_l), um_y(y_sub):um_y(y_si_top)] = 1
@@ -322,7 +324,9 @@ def place_bjt_on_wafer(region, mat_id, mask_eb, mask_bc, cfg, x_offset_um=0.0):
     # 9. Máscaras físicas de geração de calor nas junções sob o caminho de corrente:
     #    - E–B: interface Emissor n+ / Base p
     #    - B–C: depleção Base p / Coletor Epi n- logo abaixo do Emissor (pico J·E)
-    mask_eb[um_x(x_emit0):um_x(x_emit1), um_y(y_emit_bot - 0.5):um_y(y_emit_bot + 0.5)] = 1.0
+    iy_eb = um_y(y_emit_bot)
+    h_eb = max(1, int(round(1.0 / dx_um)))
+    mask_eb[um_x(x_emit0):um_x(x_emit1), iy_eb - h_eb // 2 : iy_eb - h_eb // 2 + h_eb] = 1.0
     bc_pad = 1.0
     mask_bc[um_x(x_emit0 - bc_pad):um_x(x_emit1 + bc_pad),
             um_y(y_base_bot - 2.0):um_y(y_base_bot)] = 1.0
@@ -621,12 +625,12 @@ def run_simulation(cfg, output_filename="transistor_resultado.png"):
     # --- (c) Curvas I_C x V_CE em Diferentes Temperaturas (MDE) ---
     ax2 = fig.add_subplot(gs[1, 0])
     Vce_arr = np.linspace(0.0, 24.0, 120)
-    Vbe_ref = 0.68
+    Vbe_ref = (K_B_EV * 300.0) * np.log(2.5e-3 / bjt.Is_300)
     for T_k, ls in [(300, "-"), (373, "--"), (423, "-."), (473, ":")]:
         Ic_arr = [bjt.evaluate(Vbe_ref, v, T_k, use_re=False)["I_C"] * 1e3 for v in Vce_arr]
         ax2.plot(Vce_arr, Ic_arr, linestyle=ls, linewidth=1.6,
                  label=f"T = {T_k} K ({T_k-273.15:.0f} °C)")
-    ax2.set_title(f"(c) Efeito da Temperatura em $I_C \\times V_{{CE}}$ ($V_{{BE}} = {Vbe_ref}\\,$V fixo)",
+    ax2.set_title(f"(c) Efeito da Temperatura em $I_C \\times V_{{CE}}$ ($V_{{BE}} = {Vbe_ref:.3f}\\,$V fixo)",
                   fontweight="bold")
     ax2.set_xlabel("Tensão Coletor–Emissor $V_{CE}$ [V]")
     ax2.set_ylabel("Corrente de Coletor $I_C$ [mA]")
