@@ -614,7 +614,7 @@ def run_simulation(cfg, output_filename="transistor_resultado.png"):
     # rect_bc = mpatches.Rectangle((hx, hy), hw, hh, fill=False, edgecolor="cyan",
     #                              linestyle="--", linewidth=1.3)
     # ax1.add_patch(rect_bc)
-    # ax1.text(hx + 0.5 * hw, max(hy - 2.2, 1.5),
+    # ax1.text(hx + 0.5 * hw, max(hy - 2.2, 1.5), "Junção B–C (Pico J·E)",
     #          color="cyan", fontsize=7.5, fontweight="bold", ha="center")
 
     ax1.set_title(f"(b) Mapa de Calor 2D — {stress['name']} ($T_{{máx}}={stress['T_max_C']:.1f}\\,^\\circ$C)",
